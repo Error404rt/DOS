@@ -79,6 +79,45 @@ public final class UnoAdExtension {
         applyDarkCurtain(dialog, keepContainer, keepCountDown, true);
     }
 
+    /**
+     * Paints the activity of a mediation network black and hides the ad creative.
+     *
+     * <p>Used for ads that are shown in an own activity, for example by the Google Mobile Ads SDK.
+     * The ad view is added after the activity is created, so the curtain is applied a little later
+     * and applied again, to also cover creatives that are loaded afterwards.</p>
+     */
+    public static void applyDarkCurtain(final android.app.Activity activity) {
+        if (activity == null) return;
+
+        HANDLER.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                paintBlack(activity);
+            }
+        }, 300L);
+
+        HANDLER.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                paintBlack(activity);
+            }
+        }, 1500L);
+    }
+
+    private static void paintBlack(android.app.Activity activity) {
+        try {
+            Window window = activity.getWindow();
+            if (window == null) return;
+
+            View decor = window.getDecorView();
+            decor.setBackgroundColor(Color.BLACK);
+
+            hideCreative(decor, null, null, false, 0);
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not apply the dark curtain", throwable);
+        }
+    }
+
     private static void applyDarkCurtain(
             Dialog dialog,
             View keepContainer,

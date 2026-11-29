@@ -99,6 +99,10 @@ creative of the ad, a countdown and the close button.
 **Dark Curtains** hooks the creation of that dialog. The creative of the ad is hidden and the
 dialog is painted black. The close button and the countdown are not touched.
 
+Ads of a mediation network are shown in an own activity by the Google Mobile Ads SDK. That
+activity is hooked as well, so the curtain is also shown for these ads. The creative is hidden
+after it was loaded, because it is added to the activity after it was created.
+
 **Mute at sound** hooks the ad callbacks of the game. The audio stream of the app is muted when the
 ad is shown and restored when the ad is closed. The music and the sound effects of the game are not
 affected outside of an ad.
@@ -114,6 +118,7 @@ The patches use fingerprints, so they keep working when the ad code of the game 
 |---|---|
 | `DefaultImageAdFingerprint` | `com.mattel.ad.custom.DefaultImageAd.onCreate` — the default ad of the game |
 | `CrossPromotionVideoFingerprint` | the video ad of the cross promotion SDK |
+| `AdMobAdActivityFingerprint` | `com.google.android.gms.ads.AdActivity.onCreate` — ads of a mediation network |
 | `AdShownFingerprint` | `com.mattel.ad.listener.impl.OnDefaultInterstitialAdShowListenerImpl.onAdShowedFullScreenContent` |
 | `AdDismissedFingerprint` | `com.mattel.ad.listener.impl.OnDefaultInterstitialAdShowListenerImpl.onAdDismissedFullScreenContent` |
 | `AdFailedToShowFingerprint` | `com.mattel.ad.listener.impl.OnDefaultInterstitialAdShowListenerImpl.onAdFailedToShowFullScreenContent` |
