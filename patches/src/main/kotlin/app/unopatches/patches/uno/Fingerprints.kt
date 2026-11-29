@@ -46,6 +46,16 @@ object CrossPromotionVideoFingerprint : Fingerprint(
 )
 
 /**
+ * Ads of a mediation network are shown in an own activity by the Google Mobile Ads SDK.
+ */
+object AdMobAdActivityFingerprint : Fingerprint(
+    definingClass = "Lcom/google/android/gms/ads/AdActivity;",
+    name = "onCreate",
+    parameters = listOf("Landroid/os/Bundle;"),
+    strings = listOf("AdActivity onCreate")
+)
+
+/**
  * The ad of the game is reported to the application with this listener.
  */
 object AdShownFingerprint : Fingerprint(

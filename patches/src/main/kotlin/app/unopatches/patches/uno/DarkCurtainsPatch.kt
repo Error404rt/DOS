@@ -52,6 +52,14 @@ val darkCurtainsPatch = patch(
             )
         }
 
+        // Ads of a mediation network are shown in an own activity.
+        hooked += hook("AdMob AdActivity", AdMobAdActivityFingerprint) { method ->
+            method.addInstruction(
+                0,
+                "invoke-static {p0}, Lapp/unopatches/extension/extension/UnoAdExtension;->applyDarkCurtain(Landroid/app/Activity;)V"
+            )
+        }
+
         if (hooked == 0) {
             throw PatchException("Could not find the ad dialog of the game.")
         }
