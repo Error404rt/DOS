@@ -10,15 +10,14 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "app.unopatches"
 
 patches {
-    // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
+        name = "UNO Patches"
+        description = "Patches for the UNO game by Mattel"
+        source = "git@github.com:UNO-Patches/uno-patches.git"
+        author = "UNO Patches"
         contact = "na"
         website = "na"
         license = "GPLv3"

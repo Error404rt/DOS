@@ -1,18 +1,29 @@
-# 👋🧩 Morphe Patches template
+# 👋🧩 UNO Patches
 
-Template repository for Morphe Patches.
+Patches for [UNO](https://play.google.com/store/apps/details?id=com.matteljv.uno) by Mattel.
 
 ## ❓ About
 
-Patches for apps I like.
+Two patches for the ads of the game:
 
-<!-- TODO: Update this about section with a brief introduction/summary about this repo and what it offers. -->
+| Patch | What it does |
+|---|---|
+| **Dark Curtains** | While the ad is on screen, a black screen is shown instead of the ad. The countdown and the close button (X) stay visible and usable, so the ad is closed the usual way and the game still counts it as watched. |
+| **Mute at sound** | The sound of the game (music and sound effects) is muted while an ad is shown. Outside of an ad the sound is not changed at all. |
+
+Both patches only change the app on the device. Nothing is changed on the server side of the game:
+the ad is still requested, still loaded and still reported to the ad network as usual.
 
 ### How to use these patches
 
-Click the button below, or manually add this repo url to Morphe Manager: https://github.com/xyz-user/xyz-patches
+Add this repository to Morphe Manager:
 
-<a href="https://morphe.software/add-source?github=xyz-user/xyz-patches">
+1. Open Morphe Manager and go to the patch sources.
+2. Add the repository of this project, for example `https://github.com/your-account/uno-patches`.
+
+Or use the button below, after you replaced `your-account` with your GitHub account:
+
+<a href="https://morphe.software/add-source?github=your-account/uno-patches">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
@@ -24,13 +35,15 @@ Click the button below, or manually add this repo url to Morphe Manager: https:/
      
      This section shows one row for each app. The details of each patch are in PATCHES.md,
      which is generated at the same time.
-
+     
      If you wish to manually keep this list updated then remove the PATCHES_START and PATCHES_END 
      comment blocks entirely. -->
 
 #### A list of your patches will automatically be shown here after your first patches release is created.
 
 &nbsp;
+
+<!-- PATCHES_END -->
 
 ## 🚀 Getting development started
 
@@ -39,11 +52,11 @@ To start using this template, follow these steps:
 1. [Setup](https://github.com/MorpheApp/morphe-documentation/blob/main/docs/morphe-development/README.md) your development environment including adding a GitHub PAT as described [here](https://github.com/MorpheApp/morphe-patcher/blob/main/docs/2_1_setup.md#-prepare-the-environment).
 2. [Create a new repository using this template](https://github.com/new?template_name=morphe-patches-template&template_owner=MorpheApp). Select create a new repository, and **enable 'Include all branches'** 
 3. Enable "Allow GitHub Actions to create and approve pull requests" in your repo Settings > Actions > General > Workflow permissions
-4. Update the [build.gradle.kts](patches/build.gradle.kts) file (Specifically, the 
+4. Update the [build.gradle.kts](patches/build.gradle.kts) file (Specifically the 
    [group of the project](patches/build.gradle.kts#L1), and the [About](patches/build.gradle.kts#L6-L11))
 5. Update the [README.md](README.md) file to be specific of your repo, and update the links in the [issue templates](.github/ISSUE_TEMPLATE).
 6. Choose a name for your patches project. Keep in mind you must use a name that does not 
-   imply authorship by the Morphe open source project. If unsure, then simply name these
+   imply authorship by the Morphe open source project. If unsure, then simply name these 
    patches after yourself ("UserXYZ Morphe patches"). See the [NOTICE](NOTICE) for details. 
 7. (Optional): Add `patches-bundle.png` to the project if you want a custom icon to show in
    Morphe Manager instead of your GitHub profile avatar.
@@ -77,66 +90,40 @@ To develop and release your Patches using this template:
 - **Always use semantic release (release.yml)**. Do not manually upload or create releases by hand
   because many files must be updated and release.yml handles everything.
 
-## 🤓 Tips
-- See the [patcher documentation](https://github.com/MorpheApp/morphe-patcher/blob/main/docs/1_patcher_intro.md) for more examples of creating patches and fingerprints.
-- Do not use AI to create new release scripts. The `release.yml` here already handles everything.
-  If you need something custom with your releases then modify the existing `release.yml`
-  and `.releaserc` instead of writing everything new from scratch.
-- Do not manually edit or manually commit any generated files such as: `patches-list.json`,
-  `patches-bundle.json`, `PATCHES.md`, `CHANGELOG.md`.  These files will be automatically updated by `release.yml`.
-- Do not force push any semantic release commits as that will break all future releases.
-  If you need to fix a broken release, it's always easiest to create a new release instead of 
-  fixing an existing release.
+## 🧩 How the patches work
 
+The game shows its ads with the ad SDK of Mattel (`com.mattel.ad`) and with the cross promotion
+SDK (`com.mattel.crosspromotion`). The ad is displayed in a fullscreen dialog that contains the
+creative of the ad, a countdown and the close button.
 
-## 🤖 AI issue triage
+**Dark Curtains** hooks the creation of that dialog. The creative of the ad is hidden and the
+dialog is painted black. The close button and the countdown are not touched.
 
-The [Issue triage](.github/workflows/issue_triage.yml) GitHub Action uses a free [OpenRouter](https://openrouter.ai)
-AI model to help with new issues:
+**Mute at sound** hooks the ad callbacks of the game. The audio stream of the app is muted when the
+ad is shown and restored when the ad is closed. The music and the sound effects of the game are not
+affected outside of an ad.
 
-- It rewrites titles that do not match the issue text, as `bug:`, `feat:` or `question:`.
-- It closes issues without enough information to act on, and asks the author for the missing details.
-  When the author then edits the issue or replies, it is checked again, and reopened if there is enough
-  information. This happens at most 2 times (`MAX_RECHECKS` in [triage.js](.github/scripts/issue-triage/triage.js)).
-  Issues with logs, screenshots or other attachments are never closed.
+Both patches use an extension (`extensions/extension.mpe`), which contains the code that runs on
+the device.
 
-### Setup
+## 🧑‍💻 Technical details
 
-1. Create an [OpenRouter](https://openrouter.ai) account, then create an [API key](https://openrouter.ai/settings/keys).
-2. In your repo, open Settings > Secrets and variables > Actions, and add the key as a **secret** named `OPENROUTER_API_KEY`.
-3. Check that issues are enabled in Settings > General > Features.
+The patches use fingerprints, so they keep working when the ad code of the game changes:
 
-Without the key, no issue is changed and each run only logs a warning. If you do not want AI triage, turn the
-action off in the Actions tab > Issue triage > "..." menu > Disable workflow.
-
-### Options
-
-All are optional repository **variables** (Settings > Secrets and variables > Actions > Variables):
-
-| Variable | Description |
+| Fingerprint | Method |
 |---|---|
-| `OPENROUTER_MODEL` | The [model](https://openrouter.ai/models?q=free) to use. To add fallbacks, separate multiple models with commas. The default models are listed in `DEFAULT_MODELS` of [triage.js](.github/scripts/issue-triage/triage.js). |
-| `ISSUE_TRIAGE_MODE` | Set to `dry-run` to only show the planned changes in the summary of each run. The AI is still used. |
-| `ISSUE_TRIAGE_INCLUDE_MAINTAINERS` | Set to `true` to also triage issues of the repo owner, members and collaborators, which are skipped by default. Useful for testing. |
+| `DefaultImageAdFingerprint` | `com.mattel.ad.custom.DefaultImageAd.onCreate` — the default ad of the game |
+| `CrossPromotionVideoFingerprint` | the video ad of the cross promotion SDK |
+| `AdShownFingerprint` | `com.mattel.ad.listener.impl.OnDefaultInterstitialAdShowListenerImpl.onAdShowedFullScreenContent` |
+| `AdDismissedFingerprint` | `com.mattel.ad.listener.impl.OnDefaultInterstitialAdShowListenerImpl.onAdDismissedFullScreenContent` |
+| `AdFailedToShowFingerprint` | `com.mattel.ad.listener.impl.OnDefaultInterstitialAdShowListenerImpl.onAdFailedToShowFullScreenContent` |
+| `ShowInterstitialAdFingerprint` | `com.mattel.ad.MattelAdSdk.showInterstitialAd` |
+| `ShowDefaultAdFingerprint` | `com.mattel.ad.MattelAdSdk.showDefaultAd` |
 
-To triage an issue again, such as after a failed run, use Actions > Issue triage > Run workflow.
+Every hook is optional: if a fingerprint does not match, the patch skips it and logs a message.
+The patch only fails when none of its hooks matched.
 
-### Limits and privacy
-
-- OpenRouter [limits free models](https://openrouter.ai/docs/api/reference/limits) to 20 requests per minute and
-  50 per day, or 1000 per day after buying at least $10 of credits. An issue normally uses one request,
-  plus one for each time it is checked again. Failed requests are retried with the fallback models.
-- Free models come and go. If runs start to fail, set `OPENROUTER_MODEL` to another model.
-- The text of issues is sent to OpenRouter and to the provider of the model, which may log it or use it
-  for training. Your OpenRouter [privacy settings](https://openrouter.ai/settings/privacy) must allow the
-  providers of the free models.
-
-
-<!-- The patches end tag is intentionally placed here so the first release will clean up 
-     this readme of all developer instructions above. -->
-<!-- PATCHES_END -->
-
-### 🛠️ Building locally
+## 🛠️ Building locally
 
 - Run `./gradlew buildAndroid`
 - The built patches .mpp file is found in `patches/build/libs/patches-*.mpp`
@@ -147,4 +134,4 @@ See the [Morphe documentation](https://github.com/MorpheApp/morphe-documentation
 
 ## 📜 License
 
-UserXYZ Patches are licensed under the [GNU General Public License v3.0](LICENSE)
+UNO Patches are licensed under the [GNU General Public License v3.0](LICENSE)
