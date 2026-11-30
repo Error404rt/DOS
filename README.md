@@ -19,30 +19,22 @@ the ad is still requested, still loaded and still reported to the ad network as 
 Add this repository to Morphe Manager:
 
 1. Open Morphe Manager and go to the patch sources.
-2. Add the repository of this project: https://github.com/xyz-user/xyz-patches
+2. Add the repository of this project: https://github.com/Error404rt/DOS
 
 Or use the button below:
 
-<a href="https://morphe.software/add-source?github=xyz-user/xyz-patches">
+<a href="https://morphe.software/add-source?github=Error404rt/DOS">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
+> **[v1.0.0](https://github.com/Error404rt/DOS/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**2 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
-<!-- Do not modify this section by hand. The patch list is generated when release.yml creates a new release.
-     
-     This section shows one row for each app. The details of each patch are in PATCHES.md,
-     which is generated at the same time.
-     
-     If you wish to manually keep this list updated then remove the PATCHES_START and PATCHES_END 
-     comment blocks entirely. -->
-
-#### A list of your patches will automatically be shown here after your first patches release is created.
-
-&nbsp;
-
+| # | App | Patches | Version | Package |
+|---|---|---|---|---|
+| 1 | [**UNO**](PATCHES.md#uno-commatteljvuno) | 2 | — | [`com.matteljv.uno`](https://play.google.com/store/apps/details?id=com.matteljv.uno) |
 <!-- PATCHES_END -->
 
 ## 🚀 Getting development started
