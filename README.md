@@ -19,11 +19,11 @@ the ad is still requested, still loaded and still reported to the ad network as 
 Add this repository to Morphe Manager:
 
 1. Open Morphe Manager and go to the patch sources.
-2. Add the repository of this project, for example `https://github.com/your-account/uno-patches`.
+2. Add the repository of this project: https://github.com/xyz-user/xyz-patches
 
-Or use the button below, after you replaced `your-account` with your GitHub account:
+Or use the button below:
 
-<a href="https://morphe.software/add-source?github=your-account/uno-patches">
+<a href="https://morphe.software/add-source?github=xyz-user/xyz-patches">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 

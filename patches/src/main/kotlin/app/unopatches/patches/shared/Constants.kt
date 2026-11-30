@@ -24,13 +24,16 @@ object Constants {
         // Background color of the app icon in Morphe Manager.
         appIconColor = 0xD0021B,
         targets = listOf(
-            // No version is declared, so the patches are offered for every version of the game.
+            // A null version means that every version of the game is supported.
             //
             // Add the version that was used to develop the patches to make the support explicit:
             //
             // AppTarget(
             //     version = "1.18.4423"
             // ),
+            AppTarget(
+                version = null
+            )
         )
     )
 }
