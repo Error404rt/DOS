@@ -16,7 +16,7 @@ patches {
     about {
         name = "UNO Patches"
         description = "Patches for the UNO game by Mattel"
-        source = "git@github.com:UNO-Patches/uno-patches.git"
+        source = "git@github.com:Error404rt/DOS.git"
         author = "UNO Patches"
         contact = "na"
         website = "na"
