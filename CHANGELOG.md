@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/Error404rt/DOS/compare/v1.0.0...v1.0.1) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* Cover the ads of every mediation network with the curtain and the mute ([40ae7db](https://github.com/Error404rt/DOS/commit/40ae7db50ef1609fe52c92b665c47980e17e9453))
+
 ## 1.0.0 (2026-11-30)
 
 ### ✨ New Features
