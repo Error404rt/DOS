@@ -7,12 +7,21 @@ import app.morphe.patcher.patch.patch
 import app.unopatches.patches.shared.Constants.COMPATIBILITY_UNO
 
 /**
+ * The class of the Java extension, as the injected smali sees it.
+ */
+private const val EXTENSION = "Lapp/unopatches/extension/extension/UnoAdExtension;"
+
+/**
  * Mute at sound.
  *
  * Mutes the sound of the game while an ad is on screen and restores it afterwards.
  *
  * The music and the sounds of the game are not affected outside of an ad, they are only muted
  * while the ad is shown.
+ *
+ * The ads of the mediation networks are shown in an own activity of the network SDK. The
+ * extension mutes the audio when such an activity appears and restores it when it is gone, so
+ * every ad network is covered without a new fingerprint.
  */
 @Suppress("unused")
 val muteAdSoundPatch = patch(
@@ -35,47 +44,61 @@ val muteAdSoundPatch = patch(
             method.addInstructions(
                 method.implementation!!.instructions.size - 1,
                 """
-                    invoke-static {p0}, Lapp/unopatches/extension/extension/UnoAdExtension;->muteAudioAndWatchDialog(Landroid/app/Dialog;)V
+                    invoke-static {p0}, $EXTENSION->muteAudioAndWatchDialog(Landroid/app/Dialog;)V
                 """.trimIndent()
             )
         }
 
-        // Remember the activity, so the audio can be muted when an ad of a mediation network is shown.
+        // Every ad request arms the generic handling, it mutes the audio as soon as the ad of a
+        // network appears and restores it when the ad is gone.
         hooked += hook("MattelAdSdk.showInterstitialAd", ShowInterstitialAdFingerprint) { method ->
             method.addInstruction(
-                0,
-                "invoke-static {p1}, Lapp/unopatches/extension/extension/UnoAdExtension;->setContext(Landroid/content/Context;)V"
+                injectionIndex(method),
+                "invoke-static {p1}, $EXTENSION->armAd(Landroid/app/Activity;)V"
             )
         }
 
         hooked += hook("MattelAdSdk.showDefaultAd", ShowDefaultAdFingerprint) { method ->
             method.addInstruction(
-                0,
-                "invoke-static {p1}, Lapp/unopatches/extension/extension/UnoAdExtension;->setContext(Landroid/content/Context;)V"
+                injectionIndex(method),
+                "invoke-static {p1}, $EXTENSION->armAd(Landroid/app/Activity;)V"
             )
         }
 
-        // The ad is on screen.
+        hooked += hook("MattelAdSdk.showRewardedAd", ShowRewardedAdFingerprint) { method ->
+            method.addInstruction(
+                injectionIndex(method),
+                "invoke-static {p1}, $EXTENSION->armAd(Landroid/app/Activity;)V"
+            )
+        }
+
+        // The ad of the game is on screen.
         hooked += hook("onAdShowedFullScreenContent", AdShownFingerprint) { method ->
             method.addInstruction(
-                0,
-                "invoke-static {}, Lapp/unopatches/extension/extension/UnoAdExtension;->muteAudio(Landroid/content/Context;)V"
+                injectionIndex(method),
+                "invoke-static {}, $EXTENSION->muteAudio(Landroid/content/Context;)V"
             )
         }
 
-        // The ad is closed.
+        // The ad was closed.
         hooked += hook("onAdDismissedFullScreenContent", AdDismissedFingerprint) { method ->
-            method.addInstruction(
-                0,
-                "invoke-static {}, Lapp/unopatches/extension/extension/UnoAdExtension;->unmuteAudio()V"
+            method.addInstructions(
+                injectionIndex(method),
+                """
+                    invoke-static {}, $EXTENSION->unmuteAudio()V
+                    invoke-static {}, $EXTENSION->disarmAd()V
+                """.trimIndent()
             )
         }
 
         // The ad could not be shown, for example because there was no ad to fill the request.
         hooked += hook("onAdFailedToShowFullScreenContent", AdFailedToShowFingerprint) { method ->
-            method.addInstruction(
-                0,
-                "invoke-static {}, Lapp/unopatches/extension/extension/UnoAdExtension;->unmuteAudio()V"
+            method.addInstructions(
+                injectionIndex(method),
+                """
+                    invoke-static {}, $EXTENSION->unmuteAudio()V
+                    invoke-static {}, $EXTENSION->disarmAd()V
+                """.trimIndent()
             )
         }
 

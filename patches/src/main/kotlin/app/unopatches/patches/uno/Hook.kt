@@ -2,6 +2,7 @@ package app.unopatches.patches.uno
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import com.android.tools.smali.dexlib2.Opcode
 
 /**
  * Hooks a fingerprint, without failing the patch when the fingerprint does not match.
@@ -25,3 +26,22 @@ internal fun hook(label: String, fingerprint: Fingerprint, block: (MutableMethod
         println("[UNO patches] Skipped $label: ${throwable.message}")
         0
     }
+
+/**
+ * The index at which a call can be injected into the method.
+ *
+ * The call of the super constructor has to stay the first instruction of the method, so the
+ * injection goes right after it. A method without a super call is injected at the beginning.
+ *
+ * The index is looked up in the method itself and not hardcoded, so the patch keeps working when
+ * the app changes the order of the instructions.
+ */
+internal fun injectionIndex(method: MutableMethod): Int {
+    val instructions = method.implementation?.instructions ?: return 0
+
+    for (index in instructions.indices) {
+        if (instructions[index].opcode == Opcode.INVOKE_SUPER) return index + 1
+    }
+
+    return 0
+}

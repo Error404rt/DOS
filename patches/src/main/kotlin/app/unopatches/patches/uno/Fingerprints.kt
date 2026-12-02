@@ -9,6 +9,10 @@ import app.morphe.patcher.methodCall
  * The game uses the ad SDK of Mattel (`com.mattel.ad`) and the cross promotion SDK
  * (`com.mattel.crosspromotion`). The ad itself is shown in a fullscreen dialog that contains
  * the creative, a countdown view and the close button.
+ *
+ * The ads of the mediation networks are shown in an own activity of the network SDK. Those are
+ * not fingerprinted one by one, the patch watches the activity lifecycle of the app instead, so
+ * a new ad network is covered without a new fingerprint.
  */
 
 /**
@@ -56,6 +60,38 @@ object AdMobAdActivityFingerprint : Fingerprint(
 )
 
 /**
+ * The launcher activity of the game.
+ *
+ * The game is a Unity game, so the activity of the game is the activity of the Unity player.
+ * The patch uses it to tell the activities of the ad networks apart from the activities of the
+ * game, and to watch the lifecycle of the app.
+ */
+object UnityPlayerActivityOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/unity3d/player/UnityPlayerActivity;",
+    name = "onCreate",
+    returnType = "V",
+    parameters = listOf("Landroid/os/Bundle;")
+)
+
+/**
+ * The init of the ad SDK of the game.
+ *
+ * The SDK is initialized with the activity of the game, which the patch uses as the host
+ * activity of the generic ad handling.
+ */
+object MattelAdSdkInitFingerprint : Fingerprint(
+    definingClass = "Lcom/mattel/ad/MattelAdSdk;",
+    name = "init",
+    returnType = "V",
+    parameters = listOf(
+        "Landroid/app/Activity;",
+        "Lcom/mattel/ad/bean/InitParams;",
+        "Lcom/mattel/ad/listener/OnSdkInitCompleteListener;"
+    ),
+    strings = listOf("sdk_requestadinit")
+)
+
+/**
  * The ad of the game is reported to the application with this listener.
  */
 object AdShownFingerprint : Fingerprint(
@@ -89,6 +125,14 @@ object ShowInterstitialAdFingerprint : Fingerprint(
     name = "showInterstitialAd",
     parameters = listOf("Landroid/app/Activity;"),
     strings = listOf("Call show interstitial ad, mediation=")
+)
+
+/** The game asks the ad SDK to show a rewarded ad of a mediation network. */
+object ShowRewardedAdFingerprint : Fingerprint(
+    definingClass = "Lcom/mattel/ad/MattelAdSdk;",
+    name = "showRewardedAd",
+    parameters = listOf("Landroid/app/Activity;"),
+    strings = listOf("Call show reward ad, mediation=")
 )
 
 /** The game asks the ad SDK to show the default ad of the game. */
