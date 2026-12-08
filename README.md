@@ -14,6 +14,8 @@ This repository contains three patches that change how advertisements behave in 
 
 These patches modify the app on your device only. They do not block ad requests or change anything on the game's servers: ads are still requested, loaded, and reported to the ad network as usual.
 
+The patches were checked against the game version 1.18.7042 (version code 187042).
+
 ## 📲 How to install and use
 
 1. Install and open [Morphe Manager](https://github.com/MorpheApp/morphe-manager).
@@ -49,13 +51,13 @@ The game shows its ads with Mattel's ad SDK (`com.mattel.ad`) and its cross-prom
 
 The dialog of the cross-promotion SDK (video, web and image ads) is covered as well.
 
-Ads from mediation networks are shown in a separate activity by the ad network SDK. The patch watches the lifecycle of the app and curtains every activity that belongs to an ad network. The activities are detected by their class, so an ad is covered even when the game shows it without asking the ad SDK first. Covered are AdMob, AppLovin, InMobi, IronSource and BidMachine, Mbridge, Moloco, Liftoff and Vungle, Unity Ads, the Unity services of the game and Facebook Audience Network. The creative is hidden after it has loaded, because it is added to the activity after the activity is created.
+Ads from mediation networks are shown in a separate activity by the ad network SDK. The patch watches the lifecycle of the app and curtains every activity that belongs to an ad network. The activities are detected by their class, so an ad is covered even when the game shows it without asking the ad SDK first. Covered are AdMob, AppLovin, InMobi, IronSource and BidMachine, Mbridge, Moloco, Liftoff and Vungle, Unity Ads, the Unity services of the game and Facebook Audience Network. The activity is covered with a black overlay right away, so not a single pixel of the ad is seen, and the curtain is applied again and again while the ad is on the screen, because the creative of the ad is loaded after the activity was resumed. The close button and the countdown of the ad stay visible and usable.
 
-**Fast Skip** shortens the countdown of the ad of the game to 5 seconds, so the close button becomes usable after 5 seconds instead of after the whole ad. A moment later the close button is used, so the ad is closed the way the game expects it: the game gets its close event, the ad counts as watched and a rewarded ad still gives its reward. The close button stays visible and usable the whole time, so the ad can also be closed by hand at any moment.
+**Fast Skip** shortens the countdown of the ad of the game to 5 seconds, so the close button becomes usable after 5 seconds instead of after the whole ad. The close button is then used, so the ad is closed the way the game expects it: the game gets its close event, the ad counts as watched and a rewarded ad still gives its reward, because the game grants the reward of a rewarded ad when its countdown is over. The close button stays visible and usable the whole time, so the ad can also be closed by hand at any moment.
 
-An ad of a mediation network is closed after the same 5 seconds. A rewarded ad of a mediation network is never closed automatically, because its reward is only granted when the ad is watched.
+An ad of a mediation network is closed after the same 5 seconds, but only with the close button of the ad itself. The back button is never used to close an ad, because it would close the ad without the events of the ad and the game would not get the impression of the ad. A rewarded ad of a mediation network is never closed automatically, because its reward is only granted when the ad is watched.
 
-**Mute at sound** hooks the game's ad callbacks. The app's audio stream is muted when an ad is shown and restored when the ad is closed. Music and sound effects are not affected outside an ad.
+**Mute at sound** hooks the ads of the game and the ad callbacks of the game. The audio of the game is muted while an ad is on the screen and restored when the ad is gone. The mute is counted, so the audio is only restored when every ad that muted it is gone. The streams are muted and not turned down, so the volume of the device stays the way the user set it. Music and sound effects are not affected outside an ad.
 
 All patches use an extension (`extensions/extension.mpe`), which contains the code that runs on the device.
 

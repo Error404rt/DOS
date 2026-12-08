@@ -49,6 +49,28 @@ val muteAdSoundPatch = patch(
             )
         }
 
+        // The interstitial ad of the cross promotion SDK is shown in a dialog as well.
+        hooked += hook(
+            "Cross promotion interstitial",
+            CrossPromotionInterstitialOnCreateFingerprint
+        ) { method ->
+            method.addInstruction(
+                injectionIndex(method),
+                "invoke-static {p0}, $EXTENSION->muteAudioAndWatchDialog(Landroid/app/Dialog;)V"
+            )
+        }
+
+        // The video ad of the cross promotion SDK is shown in a dialog as well.
+        hooked += hook(
+            "Cross promotion video dialog",
+            CrossPromotionVideoOnCreateFingerprint
+        ) { method ->
+            method.addInstruction(
+                injectionIndex(method),
+                "invoke-static {p0}, $EXTENSION->muteAudioAndWatchDialog(Landroid/app/Dialog;)V"
+            )
+        }
+
         // Every ad request arms the generic handling, it mutes the audio as soon as the ad of a
         // network appears and restores it when the ad is gone.
         hooked += hook("MattelAdSdk.showInterstitialAd", ShowInterstitialAdFingerprint) { method ->

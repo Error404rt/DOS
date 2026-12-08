@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,7 +23,9 @@ import android.widget.ImageView;
 import android.widget.VideoView;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
@@ -34,9 +37,9 @@ import java.util.WeakHashMap;
  *     black, while the countdown and the close button stay visible and usable.</li>
  *     <li><b>Mute at sound</b> &mdash; the application audio is muted while an ad is on screen
  *     and restored afterwards.</li>
- *     <li><b>Fast Skip</b> &mdash; an ad is only shown for a few seconds. The close button is
- *     used afterwards, so the ad is closed the way the game expects it and the ad still counts
- *     as watched.</li>
+ *     <li><b>Fast Skip</b> &mdash; an ad is only shown for a few seconds. The close button of
+ *     the ad is used afterwards, so the ad is closed the way the game expects it and the ad
+ *     still counts as watched.</li>
  * </ul>
  *
  * <p>The curtain is not bound to a single ad network. Every ad network of the game shows its
@@ -55,27 +58,51 @@ public final class UnoAdExtension {
      * How long an ad is shown before it is skipped.
      *
      * <p>The value is the length of the countdown of the ad. The countdown of the ad of the game
-     * is shortened to the same amount of seconds, so the ad is skipped at the same moment the
-     * close button becomes usable.</p>
+     * is shortened to the same amount of seconds, so the ad of the game and an ad of an ad
+     * network are skipped at the same moment.</p>
      */
     public static final int AD_HOLD_SECONDS = 5;
 
-    /** Milliseconds an ad is shown before it is skipped. */
-    private static final long AD_HOLD_MS = AD_HOLD_SECONDS * 1000L;
+    /**
+     * An interstitial ad can be skipped automatically.
+     *
+     * <p>The value is the ad type of the ad SDK of the game, so the ad type of the game can be
+     * handed over without a conversion.</p>
+     */
+    public static final int MODE_INTERSTITIAL = 1;
 
     /**
-     * Extra time after the countdown of the ad.
+     * A rewarded ad is never closed automatically.
      *
-     * <p>The close button is used a moment after the countdown is over, so the user still has the
-     * time to close the ad himself.</p>
+     * <p>The reward of a rewarded ad is only granted when the ad is watched, so an automatic
+     * close would cost the reward.</p>
      */
-    private static final long SKIP_GRACE_MS = 1500L;
+    public static final int MODE_REWARDED = 2;
 
-    /** Interval of the watcher of a dialog, it restores the audio after the ad is closed. */
-    private static final long WATCH_INTERVAL_MS = 250L;
+    /**
+     * Interval of the curtain watcher.
+     *
+     * <p>The creative of an ad of a network is loaded after the activity is resumed, so the
+     * curtain has to be applied again and again while the ad is on the screen.</p>
+     */
+    private static final long CURTAIN_INTERVAL_MS = 250L;
 
-    /** The watcher gives up after this time, so the audio can never stay muted forever. */
-    private static final long WATCH_TIMEOUT_MS = 10 * 60 * 1000L;
+    /** The curtain watcher gives up after this time. */
+    private static final long CURTAIN_MAX_MS = 5 * 60 * 1000L;
+
+    /** Interval of the watcher that waits for the close button of an ad. */
+    private static final long SKIP_POLL_MS = 200L;
+
+    /** The watcher that waits for the close button gives up after this time. */
+    private static final long SKIP_MAX_MS = 60 * 1000L;
+
+    /**
+     * The watcher of a dialog gives up after this time.
+     *
+     * <p>A dialog that is never shown would keep the audio muted forever, so the watcher stops
+     * after this time.</p>
+     */
+    private static final long DIALOG_WATCH_TIMEOUT_MS = 60 * 1000L;
 
     /**
      * How long an ad request stays armed.
@@ -99,20 +126,16 @@ public final class UnoAdExtension {
     private static final float CREATIVE_AREA_RATIO = 0.15f;
 
     /**
-     * An interstitial ad can be skipped automatically.
+     * The streams that are muted while an ad is on screen.
      *
-     * <p>The value is the ad type of the ad SDK of the game, so the ad type of the game can be
-     * handed over without a conversion.</p>
+     * <p>The game is a Unity game, the sound of the game is played on the media stream. The
+     * system stream is muted as well, because the sound effects of the game are played on it
+     * when the game does not mix them itself.</p>
      */
-    public static final int MODE_INTERSTITIAL = 1;
-
-    /**
-     * A rewarded ad is never closed automatically.
-     *
-     * <p>The reward of a rewarded ad is only granted when the ad is watched, so an automatic
-     * close would cost the reward.</p>
-     */
-    public static final int MODE_REWARDED = 2;
+    private static final int[] MUTED_STREAMS = {
+            AudioManager.STREAM_MUSIC,
+            AudioManager.STREAM_SYSTEM,
+    };
 
     /**
      * Activities of the ad networks of the game.
@@ -141,7 +164,6 @@ public final class UnoAdExtension {
             "com.ironsource.sdk.controller.InterstitialActivity",
             "com.ironsource.sdk.controller.ControllerActivity",
             "com.ironsource.sdk.controller.OpenUrlActivity",
-            // Mbridge.
             "com.mbridge.msdk.interstitial.view.MBInterstitialActivity",
             "com.mbridge.msdk.reward.player.MBRewardVideoActivity",
             "com.mbridge.msdk.config.activity.MBRewardVideoActivity",
@@ -171,11 +193,11 @@ public final class UnoAdExtension {
      */
     private static final String[] AD_ACTIVITY_PREFIXES = {
             "com.google.android.gms.ads.",
-            "com.applovin.",
+            "com.applovin.adview.",
+            "com.applovin.sdk.",
             "com.inmobi.ads.",
             "com.ironsource.sdk.",
-            "io.bidmachine.rendering.",
-            "io.bidmachine.nativead.",
+            "io.bidmachine.",
             "com.mbridge.msdk.",
             "com.moloco.sdk.",
             "com.vungle.ads.",
@@ -198,8 +220,7 @@ public final class UnoAdExtension {
             "com.mattel.common",
             "com.mattel.ad",
             "com.unity3d.player",
-            "com.unity3d.services",
-            "com.unity3d.ironsourceads",
+            "com.unity3d.services.ironsourceads",
             "com.netease.uno",
             "net.aihelp",
             "com.facebook.",
@@ -232,6 +253,20 @@ public final class UnoAdExtension {
             "btn_skip",
             "skip_button",
             "m_close_button",
+    };
+
+    /**
+     * Names of the resources of the creative of an ad of the game.
+     *
+     * <p>The creative of the ad of the game is an image view with a known name, so it can be
+     * hidden without guessing its size. The size is only known when the ad is laid out, so the
+     * image would be seen for a moment otherwise.</p>
+     */
+    private static final String[] CREATIVE_VIEW_IDS = {
+            // The image of the ad of the game.
+            "iv_ad_content",
+            // The image of the ad of the cross promotion SDK.
+            "iv_ad_img",
     };
 
     /**
@@ -285,8 +320,15 @@ public final class UnoAdExtension {
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
 
     private static AudioManager audioManager;
-    private static int savedVolume = -1;
-    private static boolean muted;
+
+    /**
+     * How often the audio is muted at the moment.
+     *
+     * <p>The mute is counted, because the audio is muted by more than one hook: the dialog of
+     * the game, the dialog of the cross promotion SDK and the activity of an ad network can
+     * overlap. The audio is only restored when every one of them is gone.</p>
+     */
+    private static int muteDepth;
 
     /** Last known activity, used when an ad event does not carry a context. */
     private static Context lastContext;
@@ -318,13 +360,33 @@ public final class UnoAdExtension {
 
     private static volatile boolean fastSkipEnabled;
 
-    /** The views that were hidden by the curtain, per activity, so they can be restored. */
-    private static final WeakHashMap<Activity, List<View>> HIDDEN_VIEWS = new WeakHashMap<>();
+    /** The state of the curtain of every ad window. */
+    private static final WeakHashMap<Object, Curtain> CURTAINS = new WeakHashMap<Object, Curtain>();
 
     /** The activities the fast skip was already started for. */
-    private static final WeakHashMap<Activity, Boolean> SKIPPED_ACTIVITIES = new WeakHashMap<>();
+    private static final WeakHashMap<Activity, Boolean> SKIPPED_ACTIVITIES = new WeakHashMap<Activity, Boolean>();
 
     private UnoAdExtension() {
+    }
+
+    /**
+     * The state of the curtain of one ad window.
+     *
+     * <p>The hidden views and the painted backgrounds are remembered, so they can be restored
+     * when the ad is gone.</p>
+     */
+    private static final class Curtain {
+        /** The views that were hidden, so they can be made visible again. */
+        final List<View> hidden = new ArrayList<View>();
+
+        /** The views that were painted black, so their background can be restored. */
+        final List<View> painted = new ArrayList<View>();
+
+        /** The backgrounds of the painted views. */
+        final Map<View, Drawable> backgrounds = new HashMap<View, Drawable>();
+
+        /** The black overlay that hides the ad until the curtain is applied. */
+        View overlay;
     }
 
     /* ------------------------------------------------------------------ */
@@ -479,9 +541,11 @@ public final class UnoAdExtension {
                     if (!curtainEnabled) return;
                     if (!isAdActivity(activity)) return;
 
-                    // The window of the ad is painted black right away, the creative itself is
-                    // hidden a moment later, because it is added after the activity is created.
+                    // The window of the ad is painted black right away and a black overlay is
+                    // put over it, so not a single pixel of the ad is seen. The overlay is
+                    // removed again as soon as the curtain hid the creative of the ad.
                     paintBlack(activity);
+                    addOverlay(activity);
                 }
 
                 @Override
@@ -492,7 +556,10 @@ public final class UnoAdExtension {
                 public void onActivityResumed(Activity activity) {
                     if (!isAdActivity(activity)) return;
 
-                    if (curtainEnabled) applyCurtain(activity);
+                    if (curtainEnabled) {
+                        applyCurtain(activity);
+                        watchAdActivity(activity);
+                    }
                     if (muteEnabled) muteAudio(activity);
                     if (fastSkipEnabled) scheduleFastSkip(activity);
                 }
@@ -542,9 +609,9 @@ public final class UnoAdExtension {
                     if (!isAdView(child)) return;
 
                     try {
-                        List<View> hidden = new ArrayList<View>();
+                        Curtain curtain = curtainOf(activity);
                         child.setBackgroundColor(Color.BLACK);
-                        hideCreative(child, null, null, 0, hidden);
+                        hideCreative(child, null, null, 0, curtain);
                     } catch (Throwable throwable) {
                         Log.w(TAG, "Could not curtain the ad view", throwable);
                     }
@@ -601,79 +668,26 @@ public final class UnoAdExtension {
             final View keepContainer,
             final View keepCountDown
     ) {
-        applyCurtain(dialog, keepContainer, keepCountDown);
+        if (dialog == null) return;
+
+        curtainDialog(dialog, keepContainer, keepCountDown);
 
         // The creative of the ad is added after the dialog is shown, so the curtain is applied
-        // again a few times.
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(dialog, keepContainer, keepCountDown);
-            }
-        }, 200L);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(dialog, keepContainer, keepCountDown);
-            }
-        }, 800L);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(dialog, keepContainer, keepCountDown);
-            }
-        }, 2000L);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(dialog, keepContainer, keepCountDown);
-            }
-        }, 4000L);
+        // again and again while the dialog is on the screen.
+        watchDialog(dialog, keepContainer, keepCountDown);
     }
 
     /**
      * Paints the activity of a mediation network black and hides the ad creative.
      *
-     * <p>Used for ads that are shown in an own activity. The ad view is added after the activity
-     * is created, so the curtain is applied a little later and applied again, to also cover
-     * creatives that are loaded afterwards.</p>
+     * <p>Used for ads that are shown in an own activity.</p>
      */
     public static void applyDarkCurtain(final Activity activity) {
         if (activity == null) return;
 
         paintBlack(activity);
         applyCurtain(activity);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(activity);
-            }
-        }, 250L);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(activity);
-            }
-        }, 800L);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(activity);
-            }
-        }, 1800L);
-
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                applyCurtain(activity);
-            }
-        }, 3500L);
+        watchAdActivity(activity);
     }
 
     /** Paints the window of the activity black, without touching the views. */
@@ -694,11 +708,114 @@ public final class UnoAdExtension {
     }
 
     /**
+     * Puts a black overlay over the ad activity.
+     *
+     * <p>The overlay is not clickable, so the close button of the ad stays usable while the
+     * overlay hides the creative of the ad. It is removed as soon as the curtain hid the
+     * creative.</p>
+     */
+    private static void addOverlay(Activity activity) {
+        try {
+            Curtain curtain = curtainOf(activity);
+            if (curtain.overlay != null) return;
+
+            Window window = activity.getWindow();
+            if (window == null) return;
+
+            View decor = window.getDecorView();
+            if (!(decor instanceof ViewGroup)) return;
+
+            View overlay = new View(activity);
+            overlay.setBackgroundColor(Color.BLACK);
+            overlay.setClickable(false);
+            overlay.setFocusable(false);
+
+            ((ViewGroup) decor).addView(
+                    overlay,
+                    new ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+            );
+
+            curtain.overlay = overlay;
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not put the overlay over the ad", throwable);
+        }
+    }
+
+    /** Removes the black overlay of the ad activity. */
+    private static void removeOverlay(Object target) {
+        try {
+            Curtain curtain = CURTAINS.get(target);
+            if (curtain == null) return;
+
+            View overlay = curtain.overlay;
+            if (overlay == null) return;
+
+            ViewGroup parent = overlay.getParent() instanceof ViewGroup
+                    ? (ViewGroup) overlay.getParent()
+                    : null;
+            if (parent != null) parent.removeView(overlay);
+
+            curtain.overlay = null;
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not remove the overlay of the ad", throwable);
+        }
+    }
+
+    /**
+     * Applies the curtain to the activity of an ad network and watches the activity.
+     *
+     * <p>The creative of the ad is loaded after the activity is resumed, so the curtain is
+     * applied again and again while the activity is on the screen. The overlay is removed as
+     * soon as the creative is hidden, so the close button of the ad becomes visible.</p>
+     */
+    private static void watchAdActivity(final Activity activity) {
+        final long startedAt = System.currentTimeMillis();
+
+        HANDLER.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (activity.isFinishing()) {
+                        restore(activity);
+                        return;
+                    }
+
+                    Curtain curtain = curtainOf(activity);
+                    applyCurtain(activity);
+
+                    // The overlay is only removed when the curtain really covered the ad, so no
+                    // pixel of the ad is seen while the curtain is not ready yet. The overlay is
+                    // removed anyway after a moment, so the close button of the ad is always
+                    // visible and usable.
+                    long age = System.currentTimeMillis() - startedAt;
+                    if (!curtain.hidden.isEmpty() || !curtain.painted.isEmpty() || age > 1500L) {
+                        removeOverlay(activity);
+                        return;
+                    }
+
+                    if (age > CURTAIN_MAX_MS) {
+                        restore(activity);
+                        return;
+                    }
+
+                    HANDLER.postDelayed(this, CURTAIN_INTERVAL_MS);
+                } catch (Throwable throwable) {
+                    Log.w(TAG, "Could not watch the ad activity", throwable);
+                }
+            }
+        }, CURTAIN_INTERVAL_MS);
+    }
+
+    /**
      * Paints the window of the activity black and hides the ad creative.
      *
      * <p>The close button and the countdown are detected by their behaviour and by their
      * resource name, so they stay visible and usable. The creative is hidden by hiding the
-     * media views and the image views that cover the screen.</p>
+     * media views and the image views that cover the screen. A container of the creative is
+     * painted black instead of being hidden, so the controls inside of it stay usable.</p>
      */
     private static void applyCurtain(Activity activity) {
         try {
@@ -709,16 +826,8 @@ public final class UnoAdExtension {
             View root = content != null ? content : (window != null ? window.getDecorView() : null);
             if (root == null) return;
 
-            List<View> hidden;
-            synchronized (HIDDEN_VIEWS) {
-                hidden = HIDDEN_VIEWS.get(activity);
-                if (hidden == null) {
-                    hidden = new ArrayList<View>();
-                    HIDDEN_VIEWS.put(activity, hidden);
-                }
-            }
-
-            hideCreative(root, null, null, 0, hidden);
+            Curtain curtain = curtainOf(activity);
+            hideCreative(root, null, null, 0, curtain);
         } catch (Throwable throwable) {
             Log.w(TAG, "Could not apply the dark curtain", throwable);
         }
@@ -726,42 +835,174 @@ public final class UnoAdExtension {
 
     /** Makes the views that were hidden by the curtain visible again. */
     private static void restore(Activity activity) {
-        try {
-            List<View> hidden;
-            synchronized (HIDDEN_VIEWS) {
-                hidden = HIDDEN_VIEWS.remove(activity);
-            }
-            if (hidden == null) return;
+        restore((Object) activity);
+    }
 
-            for (View view : hidden) {
+    private static void restore(Object target) {
+        try {
+            Curtain curtain;
+            synchronized (CURTAINS) {
+                curtain = CURTAINS.remove(target);
+            }
+            if (curtain == null) return;
+
+            for (View view : curtain.hidden) {
                 try {
                     view.setVisibility(View.VISIBLE);
                 } catch (Throwable throwable) {
                     Log.w(TAG, "Could not restore a view", throwable);
                 }
             }
+
+            for (View view : curtain.painted) {
+                try {
+                    Drawable background = curtain.backgrounds.get(view);
+                    view.setBackground(background);
+                } catch (Throwable throwable) {
+                    Log.w(TAG, "Could not restore the background of a view", throwable);
+                }
+            }
+
+            removeOverlay(target);
         } catch (Throwable throwable) {
             Log.w(TAG, "Could not restore the ad views", throwable);
         }
     }
 
-    private static void applyCurtain(Dialog dialog, View keepContainer, View keepCountDown) {
+    private static Curtain curtainOf(Object target) {
+        synchronized (CURTAINS) {
+            Curtain curtain = CURTAINS.get(target);
+            if (curtain == null) {
+                curtain = new Curtain();
+                CURTAINS.put(target, curtain);
+            }
+            return curtain;
+        }
+    }
+
+    /**
+     * Paints the dialog of the ad black and hides the creative.
+     *
+     * <p>The window background is painted black, so the game is not visible behind the ad. The
+     * creative is hidden, the close button and the countdown stay visible.</p>
+     */
+    private static void curtainDialog(
+            Dialog dialog,
+            View keepContainer,
+            View keepCountDown
+    ) {
         if (dialog == null) return;
 
         try {
-            View root = contentRoot(dialog);
-            if (root == null) return;
-
-            // The window background is painted black, so the game is not visible behind the ad.
             Window window = dialog.getWindow();
             if (window != null) {
                 window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
             }
+
+            View root = contentRoot(dialog);
+            if (root == null) return;
+
             root.setBackgroundColor(Color.BLACK);
 
-            hideCreative(root, keepContainer, keepCountDown, 0, new ArrayList<View>());
+            Curtain curtain = curtainOf(dialog);
+            hideCreative(root, keepContainer, keepCountDown, 0, curtain);
+            hideCreativeById(dialog, keepContainer, keepCountDown, curtain);
         } catch (Throwable throwable) {
             Log.w(TAG, "Could not apply the dark curtain", throwable);
+        }
+    }
+
+    /**
+     * Hides the creative of an ad of the game by the name of its resource.
+     *
+     * <p>The creative of the ad of the game is an image view with a known name. It is hidden by
+     * its name, so it is hidden even when it is not laid out yet and the size of it is not
+     * known. The close button and the countdown are never hidden.</p>
+     */
+    private static void hideCreativeById(
+            Dialog dialog,
+            View keepContainer,
+            View keepCountDown,
+            Curtain curtain
+    ) {
+        try {
+            Context context = dialog.getContext();
+            if (context == null) return;
+
+            String packageName = context.getPackageName();
+            if (packageName == null) return;
+
+            for (String name : CREATIVE_VIEW_IDS) {
+                int id = context.getResources().getIdentifier(name, "id", packageName);
+                if (id == 0) continue;
+
+                View view = dialog.findViewById(id);
+                if (view == null) continue;
+                if (view == keepContainer || view == keepCountDown) continue;
+                if (isButtonName(view)) continue;
+
+                hide(view, curtain);
+            }
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not hide the creative of the ad", throwable);
+        }
+    }
+
+    /**
+     * Watches the dialog of the game.
+     *
+     * <p>The creative of the ad is added after the dialog is shown, so the curtain is applied
+     * again and again while the dialog is on the screen.</p>
+     */
+    private static void watchDialog(
+            final Dialog dialog,
+            final View keepContainer,
+            final View keepCountDown
+    ) {
+        final long startedAt = System.currentTimeMillis();
+
+        HANDLER.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!isDialogAlive(dialog)) {
+                        restore(dialog);
+                        return;
+                    }
+
+                    curtainDialog(dialog, keepContainer, keepCountDown);
+
+                    if (System.currentTimeMillis() - startedAt > CURTAIN_MAX_MS) {
+                        restore(dialog);
+                        return;
+                    }
+
+                    HANDLER.postDelayed(this, CURTAIN_INTERVAL_MS);
+                } catch (Throwable throwable) {
+                    Log.w(TAG, "Could not watch the ad dialog", throwable);
+                }
+            }
+        }, CURTAIN_INTERVAL_MS);
+    }
+
+    /**
+     * Tells whether the dialog is still on the screen.
+     *
+     * <p>The dialog reports that it is shown only after it was shown, so the window of the
+     * dialog is used: it is attached to the window manager as long as the dialog is on the
+     * screen.</p>
+     */
+    private static boolean isDialogAlive(Dialog dialog) {
+        try {
+            if (dialog == null) return false;
+
+            Window window = dialog.getWindow();
+            if (window == null) return false;
+
+            View decor = window.getDecorView();
+            return decor != null && decor.isAttachedToWindow();
+        } catch (Throwable throwable) {
+            return false;
         }
     }
 
@@ -776,16 +1017,19 @@ public final class UnoAdExtension {
     /**
      * Hides the creative of an ad in a view tree.
      *
-     * <p>The close button and the countdown are never hidden, they are the only way to close the
-     * ad. A view that covers the screen is a creative, a small view is a control of the ad and
-     * stays visible. The size is used because not every ad network names its close button.</p>
+     * <p>The close button and the countdown are never hidden, they are the only way to close
+     * the ad. A view that covers the screen is a creative, a small view is a control of the ad
+     * and stays visible. The size is used because not every ad network names its close button.</p>
+     *
+     * <p>A container of the creative is painted black instead of being hidden, because the close
+     * button of the ad can be inside of it.</p>
      */
     private static void hideCreative(
             View view,
             View keepContainer,
             View keepCountDown,
             int depth,
-            List<View> hidden
+            Curtain curtain
     ) {
         if (view == null || depth > MAX_DEPTH) return;
 
@@ -794,7 +1038,7 @@ public final class UnoAdExtension {
 
         // The media views are always the creative of the ad.
         if (isMediaView(view)) {
-            hide(view, hidden);
+            hide(view, curtain);
             return;
         }
 
@@ -805,8 +1049,7 @@ public final class UnoAdExtension {
             if (isButtonName(view)) return;
 
             if (isCreativeSize(view)) {
-                hide(view, hidden);
-                return;
+                hide(view, curtain);
             }
 
             return;
@@ -820,24 +1063,51 @@ public final class UnoAdExtension {
 
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
+
+            // The container of the creative is painted black, so the ad is not seen anymore,
+            // but the controls inside of it stay visible and usable.
+            if (isCreativeSize(group)) {
+                paint(view, curtain);
+            }
+
             for (int index = 0; index < group.getChildCount(); index++) {
                 hideCreative(
                         group.getChildAt(index),
                         keepContainer,
                         keepCountDown,
                         depth + 1,
-                        hidden
+                        curtain
                 );
             }
         }
     }
 
-    private static void hide(View view, List<View> hidden) {
-        if (view == null) return;
-        if (view.getVisibility() == View.GONE) return;
+    private static void hide(View view, Curtain curtain) {
+        try {
+            if (view == null) return;
+            if (view.getVisibility() == View.GONE) return;
 
-        view.setVisibility(View.INVISIBLE);
-        if (hidden != null) hidden.add(view);
+            view.setVisibility(View.INVISIBLE);
+            if (curtain != null && !curtain.hidden.contains(view)) {
+                curtain.hidden.add(view);
+            }
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not hide a view", throwable);
+        }
+    }
+
+    /** Paints the background of a view black, the background is restored with the curtain. */
+    private static void paint(View view, Curtain curtain) {
+        try {
+            if (view == null || curtain == null) return;
+            if (curtain.painted.contains(view)) return;
+
+            curtain.backgrounds.put(view, view.getBackground());
+            curtain.painted.add(view);
+            view.setBackgroundColor(Color.BLACK);
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not paint a view black", throwable);
+        }
     }
 
     private static boolean isMediaView(View view) {
@@ -892,7 +1162,8 @@ public final class UnoAdExtension {
      * Tells whether the view is big enough to be the creative of the ad.
      *
      * <p>The close button of an ad is small, the creative covers the screen. A view that is not
-     * laid out yet is treated as a creative, it is checked again later.</p>
+     * laid out yet is not hidden, the curtain is applied again a moment later, when the ad is on
+     * the screen.</p>
      */
     private static boolean isCreativeSize(View view) {
         int width = view.getWidth();
@@ -939,32 +1210,16 @@ public final class UnoAdExtension {
         if (!fastSkipEnabled) return;
         if (dialog == null) return;
 
-        HANDLER.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (!dialog.isShowing()) return;
-
-                    View close = findCloseButton(dialog);
-                    if (close == null) {
-                        Log.i(TAG, "No close button of the ad found, the ad stays open");
-                        return;
-                    }
-
-                    Log.i(TAG, "Skipping the ad of the game");
-                    close.performClick();
-                } catch (Throwable throwable) {
-                    Log.w(TAG, "Could not skip the ad", throwable);
-                }
-            }
-        }, AD_HOLD_MS + SKIP_GRACE_MS);
+        waitForCloseButton(dialog, System.currentTimeMillis());
     }
 
     /**
      * Skips the ad of an ad network after it was shown for a few seconds.
      *
      * <p>A rewarded ad is never skipped, the reward of a rewarded ad is only granted when the ad
-     * is watched.</p>
+     * is watched. The ad is only closed with the close button of the ad, so the ad is closed the
+     * way the ad network expects it. The back button is never used, because it closes the ad
+     * without the events of the ad and the game would not get the impression of the ad.</p>
      */
     public static void scheduleFastSkip(final Activity activity) {
         if (!fastSkipEnabled) return;
@@ -976,6 +1231,20 @@ public final class UnoAdExtension {
             SKIPPED_ACTIVITIES.put(activity, Boolean.TRUE);
         }
 
+        // The close button of an ad network is not there from the start, it shows up when
+        // the ad may be skipped. The button is looked up again and again, so the ad is skipped
+        // as soon as the button is there.
+        waitForCloseButton(activity, System.currentTimeMillis());
+    }
+
+    /**
+     * Waits for the close button of an ad of an ad network and uses it.
+     *
+     * <p>Only the close button of the ad is used. The back button is never used, because it
+     * closes the ad without the events of the ad and the game would not get the impression of
+     * the ad.</p>
+     */
+    private static void waitForCloseButton(final Activity activity, final long startedAt) {
         HANDLER.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -983,21 +1252,56 @@ public final class UnoAdExtension {
                     if (activity.isFinishing()) return;
 
                     View close = findCloseButton(activity);
-                    if (close != null) {
+                    if (close != null && close.isEnabled() && close.getVisibility() == View.VISIBLE) {
                         Log.i(TAG, "Skipping the ad of the ad network");
                         close.performClick();
                         return;
                     }
 
-                    // Not every ad network has a close button that can be found, the back button
-                    // closes the ad of most of them.
-                    Log.i(TAG, "Skipping the ad of the ad network with the back button");
-                    activity.onBackPressed();
+                    if (System.currentTimeMillis() - startedAt > SKIP_MAX_MS) {
+                        Log.i(TAG, "No close button of the ad found, the ad stays open");
+                        return;
+                    }
+
+                    waitForCloseButton(activity, startedAt);
                 } catch (Throwable throwable) {
                     Log.w(TAG, "Could not skip the ad", throwable);
                 }
             }
-        }, AD_HOLD_MS);
+        }, SKIP_POLL_MS);
+    }
+
+    /**
+     * Waits for the close button of the ad of the game and uses it.
+     *
+     * <p>The button of the ad is only enabled when the countdown of the ad is over, so the
+     * button is looked up again and again until it can be used.</p>
+     */
+    private static void waitForCloseButton(final Dialog dialog, final long startedAt) {
+        HANDLER.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!isDialogAlive(dialog)) return;
+
+                    View close = findCloseButton(dialog);
+                    if (close != null && close.isEnabled() && close.getVisibility() == View.VISIBLE) {
+                        Log.i(TAG, "Skipping the ad of the game");
+                        close.performClick();
+                        return;
+                    }
+
+                    if (System.currentTimeMillis() - startedAt > SKIP_MAX_MS) {
+                        Log.i(TAG, "No close button of the ad found, the ad stays open");
+                        return;
+                    }
+
+                    waitForCloseButton(dialog, startedAt);
+                } catch (Throwable throwable) {
+                    Log.w(TAG, "Could not skip the ad", throwable);
+                }
+            }
+        }, SKIP_POLL_MS);
     }
 
     /**
@@ -1151,7 +1455,13 @@ public final class UnoAdExtension {
         if (context != null) lastContext = context;
     }
 
-    /** Mutes the application audio, for example when an ad dialog is created. */
+    /**
+     * Mutes the application audio, for example when an ad dialog is created.
+     *
+     * <p>The mute is counted, because the audio can be muted by more than one hook at the same
+     * time. The audio is only restored when every one of them is gone, so the sound of the game
+     * is not restored while an ad is still on the screen.</p>
+     */
     public static void muteAudio(Context context) {
         if (context != null) lastContext = context;
 
@@ -1164,13 +1474,18 @@ public final class UnoAdExtension {
                 if (audioManager == null) return;
             }
 
-            // Muting is idempotent, so the volume is only remembered once.
-            if (!muted) {
-                savedVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
-                muted = true;
-            }
+            muteDepth++;
+            if (muteDepth > 1) return;
 
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
+            for (int stream : MUTED_STREAMS) {
+                try {
+                    // The stream is muted and not turned down, so the volume of the device stays
+                    // the way the user set it.
+                    audioManager.setStreamMute(stream, true);
+                } catch (Throwable throwable) {
+                    Log.w(TAG, "Could not mute the stream " + stream, throwable);
+                }
+            }
         } catch (Throwable throwable) {
             Log.w(TAG, "Could not mute the audio", throwable);
         }
@@ -1179,13 +1494,23 @@ public final class UnoAdExtension {
     /** Restores the application audio. */
     public static void unmuteAudio() {
         try {
-            if (!muted) return;
+            if (muteDepth <= 0) {
+                muteDepth = 0;
+                return;
+            }
 
-            muted = false;
-            if (audioManager == null || savedVolume < 0) return;
+            muteDepth--;
+            if (muteDepth > 0) return;
 
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, savedVolume, 0);
-            savedVolume = -1;
+            if (audioManager == null) return;
+
+            for (int stream : MUTED_STREAMS) {
+                try {
+                    audioManager.setStreamMute(stream, false);
+                } catch (Throwable throwable) {
+                    Log.w(TAG, "Could not unmute the stream " + stream, throwable);
+                }
+            }
         } catch (Throwable throwable) {
             Log.w(TAG, "Could not restore the audio", throwable);
         }
@@ -1194,9 +1519,12 @@ public final class UnoAdExtension {
     /**
      * Mutes the audio and restores it as soon as the ad dialog is gone.
      *
-     * <p>Used for ad dialogs that do not report a close event to the application.</p>
+     * <p>Used for ad dialogs that do not report a close event to the application. The audio is
+     * restored when the dialog leaves the window, not when the dialog reports that it is
+     * shown: the dialog is not shown yet while it is created, so the sound of the game would
+     * come back right away.</p>
      */
-    public static void muteAudioAndWatchDialog(Dialog dialog) {
+    public static void muteAudioAndWatchDialog(final Dialog dialog) {
         if (dialog == null) return;
 
         try {
@@ -1205,33 +1533,56 @@ public final class UnoAdExtension {
             Log.w(TAG, "Could not mute the audio", throwable);
         }
 
-        watchDialog(dialog, System.currentTimeMillis());
+        try {
+            Window window = dialog.getWindow();
+            View decor = window != null ? window.getDecorView() : null;
+            if (decor == null) return;
+
+            decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View view) {
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View view) {
+                    unmuteAudio();
+                    disarmAd();
+                }
+            });
+        } catch (Throwable throwable) {
+            Log.w(TAG, "Could not watch the ad dialog", throwable);
+        }
+
+        watchMutedDialog(dialog, System.currentTimeMillis());
     }
 
-    private static void watchDialog(final Dialog dialog, final long startedAt) {
+    /**
+     * Watches a dialog that is muted, so the audio is restored when the dialog is gone.
+     *
+     * <p>The dialog is watched until it was shown, so a dialog that is never shown cannot keep
+     * the audio muted forever.</p>
+     */
+    private static void watchMutedDialog(final Dialog dialog, final long startedAt) {
         HANDLER.postDelayed(new Runnable() {
             @Override
             public void run() {
                 try {
-                    if (!dialog.isShowing()) {
+                    // The dialog is on the screen, the listener of the window restores the audio
+                    // as soon as the dialog is dismissed.
+                    if (isDialogAlive(dialog)) return;
+
+                    // The dialog is not on the screen. It is not shown yet, so the watcher waits
+                    // for it. A dialog that is never shown must not keep the audio muted.
+                    if (System.currentTimeMillis() - startedAt > DIALOG_WATCH_TIMEOUT_MS) {
                         unmuteAudio();
-                        disarmAd();
                         return;
                     }
+
+                    HANDLER.postDelayed(this, CURTAIN_INTERVAL_MS);
                 } catch (Throwable throwable) {
                     unmuteAudio();
-                    disarmAd();
-                    return;
                 }
-
-                if (System.currentTimeMillis() - startedAt > WATCH_TIMEOUT_MS) {
-                    unmuteAudio();
-                    disarmAd();
-                    return;
-                }
-
-                HANDLER.postDelayed(this, WATCH_INTERVAL_MS);
             }
-        }, WATCH_INTERVAL_MS);
+        }, CURTAIN_INTERVAL_MS);
     }
 }
