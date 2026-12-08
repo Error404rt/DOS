@@ -1,3 +1,9 @@
+## [1.1.1](https://github.com/Error404rt/DOS/compare/v1.1.0...v1.1.1) (2026-12-08)
+
+### 🐛 Bug Fixes
+
+* Cover every ad with the curtain and fix the mute and the fast skip ([3cad47a](https://github.com/Error404rt/DOS/commit/3cad47a0676de7cd9ca1f2f6266f4957644546a4))
+
 ## Unreleased
 
 ### 🐛 Bug Fixes
