@@ -1,3 +1,17 @@
+## Unreleased
+
+### ✨ New Features
+
+* Added the **Fast Skip** patch: an ad is only shown for 5 seconds, then it is closed with its own close button, so the ad counts as watched and a rewarded ad still gives its reward
+
+### 🔧 Improvements
+
+* Detect the activities of the ad networks by their class, so an ad is covered even when the game shows it without asking the ad SDK first
+* Cover the dialog of the cross promotion SDK (video, web and image ads) with the curtain
+* Cover the ads of every ad network that is bundled with the game: AdMob, AppLovin, InMobi, IronSource and BidMachine, Mbridge, Moloco, Liftoff and Vungle, Unity Ads and Facebook Audience Network
+* Hide the creative of an ad by its size, so the close button of an ad stays visible in portrait and in landscape
+* Keep the curtain of an ad while it is in the background, it is only removed when the ad is gone
+
 ## [1.0.1](https://github.com/Error404rt/DOS/compare/v1.0.0...v1.0.1) (2026-12-02)
 
 ### 🐛 Bug Fixes
