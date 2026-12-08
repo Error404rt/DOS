@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/Error404rt/DOS/compare/v1.0.1...v1.1.0) (2026-12-08)
+
+### ✨ New Features
+
+* Added the Fast Skip patch and the detection of the ad network activities ([186fe9b](https://github.com/Error404rt/DOS/commit/186fe9bf9f4b2e8e4822af1eed202dbc09a8ea02))
+
 ## Unreleased
 
 ### ✨ New Features
